@@ -5,60 +5,53 @@ const bodyParser = require('body-parser');
 const app = express();
 const dns = require("dns")
 const url = require('url')
+const crypto = require("crypto")
 
 // Basic Configuration
 const port = process.env.PORT || 3000;
 
 app.use(cors());
 
-app.use(bodyParser.urlencoded({ extended: true }));
+app.use(bodyParser.urlencoded({ extended: false }));
 
 app.use('/public', express.static(`${process.cwd()}/public`));
+
+const urlMap = {};
+let count = 1
 
 app.get('/', function (req, res) {
   res.sendFile(process.cwd() + '/views/index.html');
 });
 
 // Url shortnr API endpoint
-app.post('/api/shorturl', function (req, res) {
+app.post('/api/shorturl/', function (req, res) {
   const original_url = req.body.url;
   const parsedUrl = url.parse(original_url)
   const hostname = parsedUrl.host;
 
-  dns.lookup(hostname, async (err, addr) => {
-    if (err) {
-      res.json({ error: "invalid url" })
-    } else {
-      const BITLY_TOKEN = "50dd162edcbe88a186494cfc0617e589ebc68cfb";
-
-      const response = await fetch("https://api-ssl.bitly.com/v4/shorten", {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${BITLY_TOKEN}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          long_url: original_url
-        })
-      });
-
-      const data = await response.json();
-      console.log("Shortened URL:", data.link);
-      res.json({ "orignal_url": original_url, "short_url": data.link });
-    }
-  })
+  if (hostname === null) {
+    res.json({ error: "Invalid URL" });
+  } else {
+    urlMap[count] = original_url;
+    res.json({ original_url: original_url, short_url: count });
+    count++;
+  }
 });
 
-app.get('/api/shorturl/*', (req, res) => {
-  const original_url = req.params["0"];
-  const parsedUrl = url.parse(original_url)
-  const hostname = parsedUrl.host;
-
-  if (hostname === null) {
-    res.json({ error: "invalid url" })
+app.get('/api/shorturl/:short_url', (req, res) => {
+  const short_url = req.params.short_url;
+  if (isNaN(Number(short_url))) {
+    res.json({ "error": "Wrong format" })
   } else {
-    res.redirect(original_url);
+    const url = urlMap[short_url]
+    if (!url) {
+      res.json({ "error": "No short URL found for the given input" });
+    } else {
+      res.redirect(url);
+    }
   }
+
+
 });
 
 app.listen(port, function () {
